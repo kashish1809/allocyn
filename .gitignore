@@ -6,3 +6,4 @@ agent-trace/
 cache/
 __pycache__/
 .venv/
+code/out/
