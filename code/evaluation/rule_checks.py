@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -74,7 +75,62 @@ def check_case(ds, row: dict) -> list[str]:
     for (ad, sid), m in metrics.items():
         if m.meets_limit is not True:
             issues.append(f"secondary: {ad}@{sid} funded with meets_limit={m.meets_limit}")
+    issues += _creative_checks(ds, req, row) + _comparison_checks(ds, req, row)
     return issues
+
+
+_WINDOW = re.compile(r"^(\d{2}):(\d{2})(?:\.(\d{1,3}))?–(\d{2}):(\d{2})(?:\.(\d{1,3}))?$")
+
+
+def _ms(m, i: int) -> int:
+    frac = (m.group(i + 2) or "").ljust(3, "0")
+    return (int(m.group(i)) * 60 + int(m.group(i + 1))) * 1000 + int(frac or 0)
+
+
+def _creative_checks(ds, req, row) -> list[str]:
+    """Every timestamp reference must be a real segment of that ad's video, visible at as_of."""
+    out = []
+    segs = {s["segment_report_id"]: s for v in ds.segments_by_delivery.values() for s in v}
+    for rec in json.loads(row["creative_recommendations_json"]):
+        ad, ref = rec.get("ad_variant_id"), rec.get("reference") or ""
+        m = _WINDOW.match(ref)
+        if not m:
+            continue
+        start, end = _ms(m, 1), _ms(m, 4)
+        ok = any(ds.deliveries[s["delivery_id"]]["ad_id"] == ad and s["segment_start_ms"] == start
+                 and s["segment_end_ms"] == end and s["reported_on"] <= req["as_of"] for s in segs.values())
+        if not ok:
+            out.append(f"creative: {ad} reference {ref} is not a segment of its video")
+        sid = rec.get("source_id")
+        if sid and sid.startswith("video-segment") and (sid not in segs or ds.deliveries[segs[sid]["delivery_id"]]["ad_id"] != ad):
+            out.append(f"creative: {sid} does not belong to {ad}")
+    return out
+
+
+def _comparison_checks(ds, req, row) -> list[str]:
+    out = []
+    unalloc = float(row["unallocated_budget_usd"])
+    for c in json.loads(row["comparisons_json"]):
+        for k in ("arms", "varied", "held_fixed"):
+            if not isinstance(c.get(k), list) or not all(isinstance(x, str) for x in c[k]):
+                out.append(f"comparison: {k} is not a list of strings")
+        if c["status"] == "analyzed":
+            rows = ds.ab_by_comparison.get(c["comparison_id"], [])
+            if not rows:
+                out.append(f"comparison: {c['comparison_id']} does not exist")
+            elif any(r["reported_on"] > req["as_of"] for r in rows):
+                out.append(f"comparison: {c['comparison_id']} reported after as_of")
+            elif sorted(c["arms"]) != sorted({r["arm_id"] for r in rows}):
+                out.append(f"comparison: arms {c['arms']} differ from the record")
+        elif c["status"] == "proposed":
+            if c.get("comparison_id") is not None or not c.get("decision_rule"):
+                out.append("comparison: proposed test needs a null id and a decision_rule")
+            if "estimated_cost_usd" in c:
+                if abs(float(c["available_for_test_usd"]) - unalloc) > 0.01:
+                    out.append(f"comparison: available_for_test_usd {c['available_for_test_usd']} != unallocated {unalloc}")
+                if c["fits_budget"] != (float(c["estimated_cost_usd"]) <= float(c["available_for_test_usd"]) + 1e-9):
+                    out.append("comparison: fits_budget inconsistent with cost and balance")
+    return out
 
 
 def _case_pairs(ds, cid):

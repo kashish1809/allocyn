@@ -15,7 +15,7 @@ already does this; **deferred** = parsed now, used by a later phase; **info** = 
 | Rule type | Distinct questions | Scored cases | Meaning | Status |
 |---|---:|---:|---|---|
 | `counting_rule` | 361 | 497 | Which outcome counts and how it is credited (matches success_event). | default: success_event |
-| `creative_or_test_ask` | 98 | 142 | Asks for a creative recommendation, brief or proposed test. | deferred: Phase 3/4 |
+| `creative_or_test_ask` | 103 | 149 | Asks for a creative recommendation, brief or proposed test. | deferred: Phase 3/4 |
 | `budget_statement` | 89 | 132 | States the budget. | info |
 | `completed_comparison` | 64 | 122 | Asks to analyse a completed comparison or credited creative edit. | deferred: Phase 3 comparisons.py |
 | `peer_benchmark` | 60 | 58 | Peer or past-campaign benchmark question. | deferred: Phase 3 creative.py |
@@ -44,7 +44,7 @@ already does this; **deferred** = parsed now, used by a later phase; **info** = 
 | `funnel_vs_outcome` | 10 | 12 | Funnel metric vs qualifying outcome narrative. | info |
 | `positive_net_only` | 10 | 10 | Leave the budget unallocated unless the booking has positive projected net value. | applied: allocate._single_mode |
 | `test_condition` | 10 | 20 | Condition for recommending a follow-up test. | deferred: Phase 3 comparisons.py |
-| `test_price` | 8 | 14 | Per-arm media price and one-time fees for a proposed test. | deferred: Phase 3 comparisons.py |
+| `test_price` | 9 | 14 | Per-arm media price and one-time fees for a proposed test. | deferred: Phase 3 comparisons.py |
 | `closed_market` | 6 | 1 | A market is closed / out of slots (encoded as a $0 cap in the data). | default: scope caps |
 | `test_date` | 6 | 6 | Date a test result must be available by. | deferred: Phase 3 comparisons.py |
 | `value_terms` | 6 | 6 | Per-ad value per qualifying outcome given in the question (net_value). | applied: metrics.unit_value |
@@ -293,7 +293,7 @@ Case IDs sharing the question text, then its rule types ("no rule" if none).
 | case_29 | analysis_ask, counting_rule, peer_benchmark |
 | case_30 | counting_rule, creative_or_test_ask |
 | case_31 | analysis_ask, counting_rule, funnel_vs_outcome |
-| case_32 | budget_statement, completed_comparison, counting_rule |
+| case_32 | budget_statement, completed_comparison, counting_rule, creative_or_test_ask |
 | case_33 | budget_statement, counting_rule, creative_or_test_ask, peer_benchmark |
 | case_34 | closed_market, creative_or_test_ask |
 | case_35 | budget_statement, closed_market, counting_rule |
@@ -346,9 +346,9 @@ Case IDs sharing the question text, then its rule types ("no rule" if none).
 | case_99 | counting_rule, peer_benchmark, reference_extract |
 | case_100, case_195 | budget_statement, counting_rule, creative_or_test_ask |
 | case_101 | counting_rule |
-| case_103 | counting_rule, narrative |
+| case_103 | counting_rule, creative_or_test_ask, narrative |
 | case_106 | counting_rule, creative_or_test_ask, peer_benchmark, reference_extract |
-| case_107, case_596 | counting_rule |
+| case_107, case_596 | counting_rule, creative_or_test_ask |
 | case_109, case_263 | counting_rule, creative_or_test_ask, test_condition |
 | case_111, case_553 | budget_statement, counting_rule, objective_restatement |
 | case_112, case_411 | completed_comparison, counting_rule |
@@ -385,7 +385,7 @@ Case IDs sharing the question text, then its rule types ("no rule" if none).
 | case_157 | counting_rule, creative_condition, creative_requirement |
 | case_158 | budget_statement, counting_rule, net_value_formula, objective_restatement, value_terms, value_terms_net_of_credits |
 | case_160 | counting_rule, creative_or_test_ask, peer_benchmark, reference_extract |
-| case_161, case_449 | analysis_ask, completed_comparison, counting_rule |
+| case_161, case_449 | analysis_ask, completed_comparison, counting_rule, creative_or_test_ask |
 | case_162 | counting_rule, creative_condition |
 | case_164, case_323 | budget_statement, counting_rule, operational_export_not_outcome, signed_reconciliation |
 | case_165 | budget_statement, counting_rule, creative_or_test_ask, shared_cap |
@@ -425,7 +425,7 @@ Case IDs sharing the question text, then its rule types ("no rule" if none).
 | case_216, case_456 | completed_comparison, counting_rule, creative_or_test_ask, test_design_rules |
 | case_217 | counting_rule, peer_benchmark, reference_extract |
 | case_218, case_580 | budget_statement, counting_rule, objective_restatement |
-| case_219, case_412 | completed_comparison, counting_rule |
+| case_219, case_412 | completed_comparison, counting_rule, creative_or_test_ask |
 | case_221 | budget_statement, counting_rule, creative_or_test_ask, shared_cap |
 | case_222, case_458 | completed_comparison, counting_rule, creative_or_test_ask |
 | case_224, case_631 | budget_statement, counting_rule, creative_or_test_ask |
@@ -622,7 +622,7 @@ Case IDs sharing the question text, then its rule types ("no rule" if none).
 | case_625 | counting_rule, creative_condition |
 | case_626 | at_most_one_option, counting_rule, full_budget_alternatives, net_value_formula, positive_net_only, projection_rule, settled_secondary |
 | case_636 | counting_rule, creative_or_test_ask, rollout_first, test_price |
-| case_637 | budget_statement, creative_or_test_ask, rollout_first, secondary_limit_restatement |
+| case_637 | budget_statement, creative_or_test_ask, rollout_first, secondary_limit_restatement, test_price |
 | case_638 | counting_rule, creative_condition |
 | case_639 | counting_rule, creative_condition |
 | case_640, case_641 | counting_rule |

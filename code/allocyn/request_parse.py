@@ -273,6 +273,7 @@ PARSERS: list[tuple[str, str, re.Pattern, object]] = [
     # --- test inputs (Phase 3)
     ("test_price", "test", re.compile(_MONEY + r" of media (?:per|for each) arm", _I), _p_test_price),
     ("test_price", "test", re.compile(r"experiment at " + _MONEY + r" of media for each arm", _I), _p_test_price),
+    ("test_price", "test", re.compile(_MONEY + r"-per-arm minimum", _I), _p_test_price),
     ("test_date", "test",
      re.compile(r"((?:report|settle|result|readout|review)[\w ]{0,20} (?:by|on) (?:the )?(?:" + _MONTHS + r") \d+|"
                 r"settled result by (?:" + _MONTHS + r") \d+|(?:" + _MONTHS + r") \d+ result deadline|"
@@ -291,7 +292,9 @@ PARSERS: list[tuple[str, str, re.Pattern, object]] = [
     ("creative_or_test_ask", "creative",
      re.compile(r"\b(?:propose|recommend|suggest|design|draft|sketch|specify|write)\b.{0,80}"
                 r"\b(?:test|comparison|edit|brief|idea|cut|change|sentence)\b|timestamp|draft creative question|"
-                r"brief for|new still|opening edit|A/B|test is awaiting approval", _I), None),
+                r"brief for|new still|opening edit|A/B|test is awaiting approval|"
+                r"\b(?:specify|propose|design)\b.{0,60}\b(?:follow-up|rerun)\b|next test need|"
+                r"reserve the .{0,40}follow-up", _I), None),
     ("completed_comparison", "creative",
      re.compile(r"completed (?:comparison|test|arms|trial)|finished test|A/B report|existing experiment|"
                 r"reconstruct the .{0,30}experiment|past readout|finished A/B|assigned-arm readout|"

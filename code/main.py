@@ -25,6 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-llm", action="store_true", help="deterministic templates only (no model calls)")
     ap.add_argument("--cases", help="comma-separated case_ids to run")
     ap.add_argument("--out", type=Path, help="output CSV path (default: repo-root output.csv)")
+    ap.add_argument("--traces", type=Path, help="trace directory (default: code/traces, or code/out/traces_sample)")
     args = ap.parse_args(argv)
 
     ds = load()
@@ -34,9 +35,14 @@ def main(argv: list[str] | None = None) -> int:
         ids = [c for c in ids if c in wanted] or [c for c in ds.requests if c in wanted]
     out = args.out or (config.CODE_DIR / "out" / "sample_output.csv" if args.sample else config.DEFAULT_OUTPUT)
 
-    rows = [run_case(ds, cid) for cid in ids]
+    trace_dir = args.traces or (config.CODE_DIR / "out" / "traces_sample" if args.sample else config.TRACE_DIR)
+    rows = []
+    for cid in ids:
+        row = run_case(ds, cid)
+        row["_trace"].write(trace_dir)
+        rows.append(row)
     write_rows(rows, out)
-    print(f"wrote {len(rows)} rows to {out}")
+    print(f"wrote {len(rows)} rows to {out}; traces in {trace_dir}")
     return 0
 
 
