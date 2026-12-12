@@ -10,6 +10,7 @@ Rules (see plan section 2.1 / 2.5):
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -46,8 +47,23 @@ def _resolve(rows: list[dict], as_of: str, value_key: str) -> Snapshot:
     return Snapshot(CONFIRMED, row, superseded, later)
 
 
-def outcome_snapshot(outcome_rows: list[dict], event: str, as_of: str) -> Snapshot:
-    rows = [r for r in outcome_rows if r["stage"] == "outcome" and r["event"] == event]
+_NOT_QUALIFYING = re.compile(r"operational dashboard export|rolling \d+-day .* submissions", re.I)
+_SIGNED = re.compile(r"\bsigned\b", re.I)
+
+
+def is_qualifying_definition(definition: str | None) -> bool:
+    """Operational dashboard exports count raw submissions, not the qualifying outcome."""
+    return not (definition and _NOT_QUALIFYING.search(definition))
+
+
+def outcome_snapshot(outcome_rows: list[dict], event: str, as_of: str,
+                     signed_only: bool = False) -> Snapshot:
+    rows = [r for r in outcome_rows
+            if r["stage"] == "outcome" and r["event"] == event
+            and is_qualifying_definition(r.get("measurement_definition"))]
+    if signed_only:
+        signed = [r for r in rows if _SIGNED.search(r.get("measurement_definition") or "")]
+        rows = signed or rows
     return _resolve(rows, as_of, "count")
 
 

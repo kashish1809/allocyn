@@ -1,10 +1,11 @@
-"""Per-case pipeline. Phase 1: deterministic metrics and allocation only.
+"""Per-case pipeline: question rules, deterministic metrics and allocation.
 
 Comparisons, creative recommendations, full evidence notes and the rationale
 text are filled in by later phases; Phase 1 emits minimal, contract-valid values.
 """
 from __future__ import annotations
 
+from . import request_parse as RP
 from .allocate import allocate
 from .data import Dataset
 from .metrics import case_pairs, pair_metrics, to_json
@@ -13,8 +14,9 @@ from .writer import num
 
 def run_case(ds: Dataset, case_id: str) -> dict:
     req = ds.requests[case_id]
-    metrics = [pair_metrics(ds, req, ad, scope) for ad, scope in case_pairs(ds, case_id)]
-    plan = allocate(ds, req, metrics)
+    pr = RP.parse(req["question"])
+    metrics = [pair_metrics(ds, req, ad, scope, pr) for ad, scope in case_pairs(ds, case_id)]
+    plan = allocate(ds, req, metrics, pr)
 
     allocations = [
         {"ad_variant_id": a.ad_id, "scope": {"scope_id": a.scope_id}, "allocation_usd": num(a.amount)}
@@ -56,4 +58,5 @@ def run_case(ds: Dataset, case_id: str) -> dict:
         "evidence_refs_json": evidence,
         "rationale": rationale,
         "_plan": plan,
+        "_rules": pr,
     }

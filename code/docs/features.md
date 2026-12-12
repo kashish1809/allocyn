@@ -7,27 +7,27 @@ Status values: planned / in progress / done.
 ## Evidence retrieval
 - **What it does:** loads the request, the campaign brief, the case scopes, the deliveries in those scopes, the outcome and secondary reports per delivery, ad limits, A/B tests and video segments. It indexes them by case, scope, delivery and ad. All database access is read-only.
 - **Requirement covered:** "Build tools to retrieve the client's brief, query performance…"; evaluator check "Did the agent retrieve the relevant brief and records from the correct scope".
-- **Status:** done for Phase 1 scope (sample 37/37 allocations, 270/270 metric rows). Question-rule inputs are added in Phase 2.
+- **Status:** done through Phase 2 (sample 37/37 allocations, 270/270 metric rows; question rules applied).
 
 ## as_of and snapshot handling
 - **What it does:** only records with `reported_on <= as_of` are visible. Per delivery and event or metric, the latest snapshot is in force. A later signed review replaces an earlier cumulative count instead of adding to it. NULL counts or `settles_on > as_of` mark a result pending. Reports dated after the cutoff are logged as "arrives later", never used.
 - **Requirement covered:** "Base today's allocation on the evidence available by `as_of`"; status values confirmed / pending / unavailable / partial_window.
-- **Status:** done for Phase 1 scope (sample 37/37 allocations, 270/270 metric rows). Question-rule inputs are added in Phase 2.
+- **Status:** done through Phase 2 (sample 37/37 allocations, 270/270 metric rows; question rules applied).
 
 ## Ad-limit resolution
 - **What it does:** for each (scope, ad), picks the limit version in force at `as_of`. Superseded provisional rows lose to signed or updated rows; next-window or next-cycle rows with a future `effective_on` are ignored. Reason text is classified into indivisible bookings, finance terms, creative restrictions, non-transferable local capacity and test-slot terms. `remaining_capacity` is converted to a spend cap.
 - **Requirement covered:** "reconstruction of budgets and spend limits"; scoring on "eligible ads and placements" and budget reconciliation.
-- **Status:** done for Phase 1 scope (sample 37/37 allocations, 270/270 metric rows). Question-rule inputs are added in Phase 2.
+- **Status:** done through Phase 2 (sample 37/37 allocations, 270/270 metric rows; question rules applied).
 
 ## Question-rule parsing
 - **What it does:** extracts rules stated in the request text. These include minimum evidence, counting definitions, only/exclude restrictions, reserves, at-most caps, market splits, value terms for net value, and test prices, fees and dates. Parsing is regex-first, with gpt-oss-20b JSON extraction only for leftovers, cached per distinct question. Parsed rules are applied in filtering, metrics and allocation.
 - **Requirement covered:** "Use the client's goal, the metric they need to protect…"; "When the request gives test prices…"; "If the request gives a date for using the result…".
-- **Status:** planned (Phase 2).
+- **Status:** done. 366 distinct questions, 47 rule types and 0 unparsed sentences (`code/docs/question_rules.md`). Allocation-changing rules applied: min evidence, shared caps, question value terms, single-choice bookings with floored projections, fixed booking bundles, second safety check, worst-case audit bound, creative requirement, signed-only reconciliation. Test, creative-condition and comparison rules are parsed and wait for Phase 3/4. The LLM leftover extractor is a stub until Phase 4.
 
 ## Allocation per objective
 - **What it does:** funds only eligible campaign ads that have run in an eligible scope with a confirmed primary result and a confirmed secondary result that meets the limit. It ranks candidates by cost per outcome (ascending), outcomes per dollar, or net value per dollar, and fills each up to the scope cap (shared across ads), the ad cap and the remaining budget. Indivisible blocks are all-or-nothing, solved with a small knapsack. Unsupported money stays unallocated.
 - **Requirement covered:** "recommends which ads to fund, where to run them, and how to split the budget… Leave unsupported spending unallocated".
-- **Status:** done for Phase 1 scope (sample 37/37 allocations, 270/270 metric rows). Question-rule inputs are added in Phase 2.
+- **Status:** done through Phase 2 (sample 37/37 allocations, 270/270 metric rows; question rules applied).
 
 ## A/B analysis
 - **What it does:** for completed comparisons reported by `as_of`, it pools each arm's deliveries and reports spend, qualifying outcomes, the primary metric and the secondary rate per arm. It states what varied and what was held fixed, and credits a single element only when the test isolates it.
@@ -57,4 +57,4 @@ Status values: planned / in progress / done.
 ## Evaluator
 - **What it does:** independently re-derives every case from the raw data and runs these checks: contract, budget reconciliation, eligibility, caps, as_of, metric recomputation, secondary limit, optimality, evidence, comparisons and feasibility arithmetic, creative references, trace completeness, and parsed question rules. It writes one verdict per scored case to `evaluation/evaluation.md` and token and cost totals to `evaluation/usage_report.md`. `compare_sample.py` scores the agent against the 37 worked plans.
 - **Requirement covered:** "Write and run evals for the whole agent… give one verdict per scored case_id"; usage report.
-- **Status:** in progress (`compare_sample.py` in Phase 1; checks and reports in Phase 5).
+- **Status:** in progress. `compare_sample.py` (Phase 1) and `rule_checks.py` (check 13, Phase 2) are done; checks 1–12 and the reports come in Phase 5.
