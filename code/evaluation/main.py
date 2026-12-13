@@ -30,6 +30,25 @@ import usage_report  # noqa: E402
 
 CODE_DIR = HERE.parent
 REPO = CODE_DIR.parent
+RULE_TYPES_TOTAL = 47        # question-rule types in docs/question_rules.md (the agent's catalogue)
+INDEPENDENT_RULE_TYPES = 5   # at_most_one, min_evidence, shared_cap, no_partial_blocks, creative_requirement
+RUN_NOTES = HERE / "run_notes.md"
+
+
+def agent_rule_checks(ds, rows: list[dict], ids: list[str]) -> tuple[int, int, list[str]]:
+    """Supplementary: the agent-side rule checker (uses the agent's own parser for all rule types)."""
+    import rule_checks
+    wanted = set(ids)
+    bad = []
+    n = 0
+    for row in rows:
+        if row.get("case_id") not in wanted:
+            continue
+        n += 1
+        issues = rule_checks.check_case(ds, row)
+        if issues:
+            bad.append(f"{row['case_id']}: {issues[0]}")
+    return n - len(bad), n, bad
 
 
 def read_csv(path: Path) -> tuple[list[str], list[dict]]:
@@ -113,7 +132,8 @@ def evaluate(ds, rows: list[dict], header: list[str], ids: list[str], trace_dir:
         llm = C.llm_events(events)
         verdict = "FAIL" if any(x.level == C.FAIL for x in f) else "WARN" if f else "PASS"
         cases.append({"case_id": cid, "verdict": verdict, "findings": f, "steps": key_steps(events, llm), "llm": llm})
-    return {"file": file_findings, "cases": cases, "rule_coverage": rule_cov}
+    return {"file": file_findings, "cases": cases, "rule_coverage": rule_cov,
+            "agent_rules": agent_rule_checks(ds, rows, ids)}
 
 
 def _cell(text: str) -> str:
@@ -163,8 +183,13 @@ def write_markdown(res: dict, out: Path, pred: Path, trace_dir: Path, set_name: 
         nw = sum(1 for c in cases if any(x.check == n and x.level == C.WARN for x in c["findings"]))
         lines.append(f"| {n} | {C.CHECK_NAMES[n]} | {what[n]} | {nf} | {nw} |")
     cov = res["rule_coverage"]
-    lines += ["", "Question rules checked independently: "
-              + (", ".join(f"{k} ({v} cases)" for k, v in sorted(cov.items())) or "none") + "."]
+    ok, n, bad = res["agent_rules"]
+    lines += ["", f"Question-rule coverage: check 13 independently covers {INDEPENDENT_RULE_TYPES} of the "
+              f"{RULE_TYPES_TOTAL} question-rule types ({sum(cov.values())} rule instances in this run: "
+              + (", ".join(f"{k} {v}" for k, v in sorted(cov.items())) or "none") + "). "
+              f"The other {RULE_TYPES_TOTAL - INDEPENDENT_RULE_TYPES} types are covered by the agent's own rule checks "
+              f"(`code/evaluation/rule_checks.py`, which uses the agent's parser): {ok}/{n} cases respect every "
+              "parsed rule" + (f"; failures: {'; '.join(bad[:5])}" if bad else "") + "."]
 
     llm_cases = [c for c in cases if c["llm"].get("called")]
     cats: Counter = Counter(cat for c in llm_cases for cat in set(c["llm"]["categories"]))
@@ -176,6 +201,10 @@ def write_markdown(res: dict, out: Path, pred: Path, trace_dir: Path, set_name: 
               "", "Each rejected LLM field falls back to its template; allocations, metrics, costs and evidence are "
               "never taken from the LLM.", "", "| Validation fallback | Cases |", "|---|---:|"]
     lines += [f"| {k} | {v} |" for k, v in sorted(cats.items(), key=lambda kv: -kv[1])] or ["| none | 0 |"]
+    if RUN_NOTES.exists():
+        notes = RUN_NOTES.read_text(encoding="utf-8").strip().splitlines()
+        body = "\n".join(l for l in notes if not l.startswith("# ")).strip()
+        lines += ["", "## Run notes", "", body]
     lines += ["", "## Verdict per case", "", "| case_id | Verdict | Failing checks and reasons | Key trace steps |",
               "|---|---|---|---|"]
     for c in cases:

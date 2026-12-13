@@ -93,8 +93,8 @@ Phase 4 notes (2026-12-13):
 - [x] `code/evaluation/checks.py`: checks 1–13 (contract, budget, eligibility, caps, as_of, metrics, secondary, optimality, evidence, comparisons, creative, trace, question rules). Done when: each check has a pass and a fail unit case.
 - [x] `code/evaluation/main.py`: writes `evaluation/evaluation.md` (one verdict per scored case) and `evaluation/usage_report.md`. Done when: 500 verdict lines and usage totals from the final run.
 - [x] `code/README.md`: setup, one-command reproduction, comparison usage, evaluator approach, nondeterminism. Done when: a clean checkout reproduces `output.csv` from the README.
-- [ ] Full scored run → root `output.csv` (user runs it: `python3 code/main.py`). Done when: contract check passes (header, 500 rows, case coverage, JSON).
-- [ ] Commit point 5.
+- [x] Full scored run → root `output.csv` (run by the user: `python3 code/main.py`, then a rerun). Done when: contract check passes (header, 500 rows, case coverage, JSON).
+- [x] Commit point 5: phase5-run-eval merged into main; `code.zip` packaged from `submission-stage/`.
 
 Phase 5 run-plan notes (2026-12-13):
 - Dry run, scored set, budgets 60K/160K/140K: 222 flagged cases. Vision: 69 ads need captions, 20 cached, 49 live (~91K qwen tokens expected). Text: 120b 34 live calls (~59K), 20b 106 live calls (~159K), 52 cache hits or in-run duplicates.
@@ -109,3 +109,11 @@ Phase 5 evaluator notes (2026-12-13):
 - Two evaluator rules were loosened after checking the worked plans: a funded pair may cite its outcome or secondary reports instead of delivery IDs; optimality is skipped where one-booking or block rules apply (check 13 covers them).
 - `usage_report.py`: per-model live/cached calls and tokens, totals, average per request, $0 actual cost, estimate at Groq list prices from https://console.groq.com/docs/models (read 2026-12-13): gpt-oss-120b $0.33/$0.71, gpt-oss-20b $0.17/$0.36, qwen3.8-27b $0.80/$4.00 per 1M input/output tokens; plus the ledger of live calls.
 - Final `evaluation.md` and `usage_report.md` are written after the user's full run: `python3 code/evaluation/main.py`.
+
+Phase 5 final-run notes (2026-12-13):
+- `output.csv`: 500 records, header identical to `dataset/output.csv`, every scored case_id once and in order, UTF-8 without BOM, LF only, compact single-line JSON (0 non-compact cells).
+- First run: 15 text calls failed after four network retries each (6 on 120b, 9 on 20b); 37 live 120b calls (58,539 tokens) and 116 live 20b calls (158,980 tokens); no truncation at the 800 cap. The rerun made 0 text calls (budgets left: 1,461 and 1,020 tokens, below one call's reserve) and reused 204 cached replies.
+- Template wording: 18 of 222 flagged cases (7 creative restriction, 3 other test, 8 other creative). Vision: 31 of 69 ads captioned; qwen stopped silently in both runs (inferred daily-limit 429); 6 caption replies truncated.
+- Evaluator: 498 PASS, 2 WARN, 0 FAIL. Both WARNs (case_124, case_406) are LLM creative references that put a loose paraphrase of on-screen video text in quotes. Agent-side rule checks 500/500. LLM fallbacks: 72 decision rules rejected, 8 numbers-not-in-facts.
+- Usage (final run, live + cached at original counts): 236 calls, 369,132 tokens, 738.3 per request; $0 actual, $0.158 estimated at Groq list prices.
+- Not done: the 18 template cases and 38 uncaptioned ads can be filled by a later run with fresh quota (cache reused).

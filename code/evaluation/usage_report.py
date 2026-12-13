@@ -74,7 +74,8 @@ def write(usage_path: Path, ledger_path: Path, out: Path, n_requests: int | None
         "## Per model (calls behind output.csv)",
         "",
         "A cached call is an earlier live call reused from `cache/llm/`; its original token counts are "
-        "counted once per use. Live calls are the ones this run sent.",
+        "counted once per use. Live calls are the ones this run sent; cached calls were sent live by earlier "
+        "runs, and the ledger section below lists every live call the budget-aware runs sent.",
         "",
         "| Provider | Model | Role | Live calls | Cached calls | Input tokens | Output tokens | Total tokens | Est. cost (USD) |",
         "|---|---|---|---:|---:|---:|---:|---:|---:|",

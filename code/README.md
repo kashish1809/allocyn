@@ -8,6 +8,9 @@ against the raw data.
 
 ## Setup
 
+- Layout: this folder is `code/` in the challenge checkout, beside `dataset/`. Extracted from
+  `code.zip`, unpack it into `code/` at the repository root. Paths resolve from there:
+  `dataset/` for inputs, `output.csv` at the root, and `cache/` for LLM replies.
 - Python 3.11 or newer. The code uses the standard library only (`requirements.txt` lists no packages).
 - `ffmpeg` on the PATH (optional). It cuts video keyframes for the vision captions; without it,
   video ads get no captions and the wording uses the ad copy and segment data only.
@@ -105,6 +108,10 @@ hide itself. The checks:
 | 12 | trace | Retrieval, metrics, allocation and rationale steps; traced allocation = CSV |
 | 13 | question rules | Its own parser for one-booking, minimum evidence, shared cap, signed blocks and required creative |
 
+Check 13 independently covers 5 of the 47 question-rule types (108 rule instances in the scored
+set). The other 42 types are covered by the agent's own rule checks (`rule_checks.py`, which uses
+the agent's parser). `evaluation.md` reports both.
+
 - **Verdicts:** FAIL means a hard constraint or a data mismatch. WARN means something to review that
   the evaluator cannot confirm. PASS means every check passed.
 - **What `evaluation.md` contains:** a summary, then one line per case with the failing checks,
@@ -143,6 +150,18 @@ hide itself. The checks:
   facts, with their original token counts. Repeated questions share one call. A rerun reuses every
   cached reply. Calls that failed deterministically are recorded in `cache/llm/failed/` and not
   repeated.
+
+## Final run
+
+The submitted `output.csv` comes from two runs on 2026-12-13 (`code/evaluation/run_notes.md` has
+the details):
+
+- **First run:** network errors (`URLError`) hit the Groq API, and 15 text calls failed after four
+  retries each.
+- **Rerun:** it reused every cached reply. It could not fill the calls lost to network errors,
+  because the text budgets were spent.
+- **Result:** 18 of 222 flagged cases keep template wording, and 38 of 69 ads have no vision
+  caption. The evaluator gives 498 PASS, 2 WARN and 0 FAIL.
 
 ## Nondeterminism
 
