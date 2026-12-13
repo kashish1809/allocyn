@@ -1,0 +1,23 @@
+Task: write the creative recommendation and the follow-up A/B test design for this case.
+Facts (JSON, computed by the planner):
+<data kind="facts">
+{facts}
+</data>
+Client question (amounts and dates replaced by #):
+<data kind="question">
+{question}
+</data>
+Base ad copy:
+<data kind="ad_copy">
+{ad_copy}
+</data>
+{restriction_block}
+Rules:
+- facts.template_creative and facts.test_template come from a rule engine and are generic placeholders. Replace their wording with something specific a designer could act on, grounded in facts.captions, the ad copy, facts.segments and the question. Keep the same element and the same segment window when the template gives one.
+- creative: exactly 1 item. ad_variant_id must be exactly facts.base_ad.ad_id or another ad_id from the facts, never a new name; null only for a brand-new idea. Give element, a concrete proposed_change (scene, copy line or CTA), a reference (an exact segment window from facts.segments such as "00:04–00:07.8", an exact quoted line of the ad copy, or an image detail from facts.captions) and a reason. Keep proposed_change and reason to 25 words each.
+- If a facts.completed_comparison item has "isolated": false, it changed several elements at once: never say it isolated, proved or credited a single element.
+- test: two arm names of at most 8 words each, the one varied element, what is held fixed, and a decision_rule written as one plain sentence that starts with "Switch" and uses facts.primary_phrase and facts.limit_phrase word for word.
+- rationale_note: one sentence of at most 30 words explaining why this creative and test follow from the evidence. No numbers.
+Keep the whole reply under 220 words.
+Schema:
+{"creative": [{"ad_variant_id": "ad_N or null", "element": "...", "proposed_change": "...", "reference": "...", "reason": "..."}], "test": {"arms": ["...", "..."], "varied": ["..."], "held_fixed": ["..."], "decision_rule": "..."}, "rationale_note": "..."}

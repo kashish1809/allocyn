@@ -1,0 +1,2 @@
+# Allocyn uses the Python standard library only (Python 3.11+; developed on 3.14).
+# External tool: ffmpeg (video keyframes for vision captions; optional, skipped if missing).

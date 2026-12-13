@@ -69,11 +69,19 @@ Phase 3 notes (2026-12-13):
 - Deterministic creative ideas are generic for image-only ads; Phase 4 rewrites wording from vision captions without changing references or numbers.
 
 ## Phase 4 · LLM layer
-- [ ] `code/allocyn/llm.py`: urllib Groq client, TPM limiter, disk cache, token accounting, retries, fallback. Done when: `--no-llm` and LLM runs both produce valid CSVs, and a rerun has a 100% cache hit.
-- [ ] `code/allocyn/prompts/*.txt`: data wrapped in `<data kind=…>` tags with a data-not-instructions rule. Done when: every prompt template wraps all external text.
-- [ ] Output validation: ad IDs and timestamps checked against facts; template fallback per field. Done when: invalid LLM fields are replaced and logged in the trace.
-- [ ] `code/.env.example`, `code/requirements.txt`. Done when: no secrets in repo files.
-- [ ] Commit point 4.
+- [x] `code/allocyn/llm.py`: urllib Groq client, TPM limiter, disk cache, token accounting, retries, fallback. Done when: `--no-llm` and LLM runs both produce valid CSVs, and a rerun has a 100% cache hit. Note: 120b → 20b → templates; truncated (`finish_reason=length`) or invalid JSON is never cached; API error text is redacted of account IDs; usage per run in `code/out/usage.json` (live and cached-original tokens per model).
+- [x] Vision probe and captions (`code/allocyn/vision.py`): one 64 px test call confirmed `qwen/qwen3.8-27b` accepts images; one call per ad captions its stills or up to 3 ffmpeg keyframes at segment bounds, cached.
+- [x] `code/allocyn/prompts/*.txt`: data wrapped in `<data kind=…>` tags with a data-not-instructions rule. Done when: every prompt template wraps all external text.
+- [x] Output validation (`code/allocyn/enrich.py`): ad IDs and timestamps checked against facts; template fallback per field. Done when: invalid LLM fields are replaced and logged in the trace. Note: also rejects numbers not in the facts, decision rules that are not a "Switch … if …" sentence with the limit phrase or point the primary metric the wrong way, and claims that a multi-element test credited one element.
+- [x] `code/.env.example`, `code/requirements.txt`. Done when: no secrets in repo files.
+- [x] Commit point 4: committed on `phase4-llm` and pushed; merge into main waits for user review. Full scored LLM run not started (by request).
+- [ ] Leftover term extraction with gpt-oss-20b: not built; 0 rule sentences are unparsed, so there is nothing to send.
+
+Phase 4 notes (2026-12-13):
+- Sample with LLM: allocations 37/37, unallocated 37/37, metric rows 270/270, rule checks 37/37; deterministic columns identical to `--no-llm` (evidence differs in 1 case, where an LLM-cited segment is appended).
+- 20 seeded flagged scored cases with LLM: rule checks 20/20; allocations, unallocated, metrics and evidence identical to `--no-llm`.
+- Prompt versions: v1 (ad IDs like "ad_13_edit"), v2, v3 (output truncated at 450 tokens), v4 (word limits). With v4, about a third of gpt-oss-120b calls still hit the 450-token cap because reasoning tokens count as output; those fall back to gpt-oss-20b.
+- Projection for the full scored run: 222 flagged cases → 181 distinct calls; ~1,440 tokens per successful call plus ~1,600 per truncated 120b attempt → ~330K text tokens (gpt-oss-120b ~270K, gpt-oss-20b ~60K) vs the ~400K/day budget. Vision: ~2K tokens per ad on qwen's own quota.
 
 ## Phase 5 · Evaluator and reports
 - [ ] `code/evaluation/checks.py`: checks 1–13 (contract, budget, eligibility, caps, as_of, metrics, secondary, optimality, evidence, comparisons, creative, trace, question rules). Done when: each check has a pass and a fail unit case.

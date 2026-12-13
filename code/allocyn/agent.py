@@ -76,7 +76,7 @@ def wants_test(pr: RP.ParsedRequest) -> bool:
                                     "test_design_rules", "test_condition"))
 
 
-def run_case(ds: Dataset, case_id: str, trace: Trace | None = None) -> dict:
+def run_case(ds: Dataset, case_id: str, trace: Trace | None = None, llm=None) -> dict:
     req = ds.requests[case_id]
     tr = trace or Trace(case_id)
     pr = RP.parse(req["question"])
@@ -155,7 +155,7 @@ def run_case(ds: Dataset, case_id: str, trace: Trace | None = None) -> dict:
         row["spend_usd"] = num(row["spend_usd"])
     public_cmp = [{k: v for k, v in c.items() if not k.startswith("_")} for c in comparisons]
 
-    return {
+    result = {
         "case_id": case_id,
         "allocations_json": allocations,
         "unallocated_budget_usd": plan.unallocated,
@@ -169,4 +169,10 @@ def run_case(ds: Dataset, case_id: str, trace: Trace | None = None) -> dict:
         "_trace": tr,
         "_feasibility": feas,
         "_segments": {a: c.segments for a, c in creatives.items()},
+        "_base_ad": base,
     }
+    if llm is not None:
+        from .enrich import enrich  # LLM wording only; deterministic fields stay as computed above
+        rec = enrich(ds, req, result, llm, base)
+        tr.step("llm", **rec)
+    return result
