@@ -25,7 +25,11 @@ MODEL_FALLBACK = "openai/gpt-oss-20b"
 MODEL_VISION = "qwen/qwen3.8-27b"
 TPM_LIMIT = 7000          # safety margin under the 8K tokens-per-minute free-tier limit
 MAX_RETRIES = 4
-USER_AGENT = "allocyn/0.4"
+USER_AGENT = "allocyn/0.5"
+IMAGE_TOKENS = 2000       # input-token reserve per image (vision cache: 883-5499 prompt tokens for 1-3 images)
+EXPECTED_IMAGE_TOKENS = 1000   # mean prompt tokens per image in the vision cache (37 images, 20 calls)
+# Expected completion tokens per call (cache entries of prompt v4; 120b ran into the old 450 cap).
+EXPECTED_OUTPUT = {MODEL_MAIN: 450, MODEL_FALLBACK: 300, MODEL_VISION: 130}
 
 
 def _load_key() -> str | None:
@@ -120,6 +124,10 @@ class ModelUsage:
     cached_input_tokens: int = 0     # original counts of cache entries reused this run
     cached_output_tokens: int = 0
     wait_seconds: float = 0.0
+    budget_skips: int = 0            # calls not made because the model's budget was used up
+    failure_skips: int = 0           # calls not repeated because the same call failed before
+    planned_calls: int = 0           # dry run: live calls the run would make
+    planned_tokens: int = 0          # dry run: expected tokens of those calls
 
 
 @dataclass
@@ -148,6 +156,54 @@ class Usage:
         return out
 
 
+class Budget:
+    """Per-model token budgets for one local calendar day, backed by an append-only ledger.
+
+    Every live response (including truncated ones) is charged with its real prompt + completion
+    tokens. A call is only started when the model's remaining budget covers the estimated input
+    plus the full output cap, so the budget cannot be overrun by more than estimate error.
+    """
+
+    def __init__(self, budgets: dict[str, int], ledger: Path, persist: bool = True) -> None:
+        self.budgets = dict(budgets)
+        self.ledger = ledger
+        self.persist = persist
+        self.day = time.strftime("%Y-%m-%d")
+        self.spent: dict[str, int] = {}
+        self.before_run: dict[str, int] = {}
+        if ledger.exists():
+            for line in ledger.read_text(encoding="utf-8").splitlines():
+                try:
+                    e = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if e.get("day") == self.day:
+                    self.spent[e["model"]] = self.spent.get(e["model"], 0) + int(e.get("tokens", 0))
+        self.before_run = dict(self.spent)
+
+    def remaining(self, model: str) -> int | None:
+        if model not in self.budgets:
+            return None
+        return self.budgets[model] - self.spent.get(model, 0)
+
+    def affords(self, model: str, reserve: int) -> bool:
+        rem = self.remaining(model)
+        return rem is None or rem >= reserve
+
+    def charge(self, model: str, tokens: int, ok: bool) -> None:
+        self.spent[model] = self.spent.get(model, 0) + tokens
+        if self.persist:
+            self.ledger.parent.mkdir(parents=True, exist_ok=True)
+            with self.ledger.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"day": self.day, "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                                     "model": model, "tokens": tokens, "ok": ok}) + "\n")
+
+    def to_json(self) -> dict:
+        return {m: {"budget": b, "spent_before_run": self.before_run.get(m, 0),
+                    "spent_this_run": self.spent.get(m, 0) - self.before_run.get(m, 0),
+                    "remaining": self.remaining(m)} for m, b in self.budgets.items()}
+
+
 class LLMError(Exception):
     def __init__(self, status: int | None, message: str, retry_after: float | None = None,
                  exhausted: bool = False) -> None:
@@ -158,15 +214,21 @@ class LLMError(Exception):
 class LLM:
     """JSON chat calls with cache → live model → fallback model → None (caller uses templates)."""
 
-    def __init__(self, enabled: bool = True, cache_dir: Path | None = None, log=None) -> None:
-        self.key = _load_key() if enabled else None
-        self.enabled = enabled and bool(self.key)
+    def __init__(self, enabled: bool = True, cache_dir: Path | None = None, log=None,
+                 budgets: dict[str, int] | None = None, dry_run: bool = False) -> None:
+        self.dry_run = dry_run
+        self.key = _load_key() if enabled and not dry_run else None
+        self.enabled = enabled and (dry_run or bool(self.key))
         self.cache_dir = cache_dir or (config.CACHE_DIR / "llm")
         self.buckets: dict[str, TokenBucket] = {}
         self.usage = Usage()
         self.exhausted: set[str] = set()
         self.log = log or (lambda msg: None)
         self.disabled_reason = None if self.enabled else ("disabled by --no-llm" if not enabled else "GROQ_API_KEY not set")
+        self.budget = Budget(config.LLM_BUDGETS if budgets is None else budgets,
+                             self.cache_dir / "ledger.jsonl", persist=not dry_run)
+        self.planned: set[str] = set()   # dry run: cache keys a planned call would fill
+        self.memo: dict = {}             # per-run memo for callers (vision captions)
 
     # ------------------------------------------------------------------ cache
     def _cache_path(self, model: str, prompt_version: str, facts: dict) -> Path:
@@ -181,6 +243,27 @@ class LLM:
             return json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return None
+
+    def _failed_path(self, path: Path) -> Path:
+        return path.parent / "failed" / path.name
+
+    def _failed_before(self, path: Path, max_out: int) -> bool:
+        """A deterministic failure (truncated/invalid output, HTTP 400) of this exact call at >= max_out."""
+        e = self._cache_get(self._failed_path(path))
+        return bool(e) and int(e.get("max_out", 0)) >= max_out
+
+    def _record_failure(self, path: Path, model: str, prompt_version: str, max_out: int, reason: str) -> None:
+        self._cache_put(self._failed_path(path), {"model": model, "prompt_version": prompt_version,
+                                                  "max_out": max_out, "reason": reason[:200],
+                                                  "created": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+
+    @staticmethod
+    def estimate_input(messages: list[dict], per_image: int = IMAGE_TOKENS) -> int:
+        est = sum(estimate_tokens(m["content"] if isinstance(m["content"], str) else
+                                  canonical([p for p in m["content"] if p.get("type") == "text"]))
+                  for m in messages)
+        return est + per_image * sum(1 for m in messages if isinstance(m["content"], list)
+                                     for p in m["content"] if p.get("type") == "image_url")
 
     def _cache_put(self, path: Path, entry: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -216,11 +299,7 @@ class LLM:
             body["response_format"] = {"type": "json_object"}
         if model.startswith("openai/gpt-oss"):
             body["reasoning_effort"] = "low"
-        est = sum(estimate_tokens(m["content"] if isinstance(m["content"], str) else
-                                  canonical([p for p in m["content"] if p.get("type") == "text"]))
-                  for m in messages) + max_out
-        est += 2000 * sum(1 for m in messages if isinstance(m["content"], list)
-                          for p in m["content"] if p.get("type") == "image_url")  # ~2K input tokens per image
+        est = self.estimate_input(messages) + max_out
         bucket = self.buckets.setdefault(model, TokenBucket())
         self.usage.m(model).wait_seconds += bucket.take(est)
         last: LLMError | None = None
@@ -257,13 +336,37 @@ class LLM:
                 u.cached_output_tokens += entry["usage"]["completion_tokens"]
                 meta.update(model=model, cached=True, usage=entry["usage"])
                 return entry["response"], meta
+            if self.dry_run and self._cache_path(model, prompt_version, facts).name in self.planned:
+                self.usage.m(model).cache_hits += 1   # an identical planned call earlier in this run fills it
+                meta.update(model=model, cached=True, planned=True)
+                return None, meta
         if not self.enabled:
             meta["errors"].append(self.disabled_reason)
             return None, meta
+        est_in = self.estimate_input(messages)
         for i, model in enumerate(models):
+            path = self._cache_path(model, prompt_version, facts)
+            nxt = models[i + 1] if i + 1 < len(models) else None
             if model in self.exhausted:
                 continue
             u = self.usage.m(model)
+            if self._failed_before(path, max_out):
+                u.failure_skips += 1
+                meta["errors"].append(f"{model}: failed on an earlier run; not repeated")
+                continue
+            if not self.budget.affords(model, est_in + max_out):
+                u.budget_skips += 1
+                meta["errors"].append(f"{model}: run budget used up")
+                continue
+            if self.dry_run:
+                expected = (self.estimate_input(messages, EXPECTED_IMAGE_TOKENS)
+                            + min(max_out, EXPECTED_OUTPUT.get(model, max_out)))
+                self.planned.add(path.name)
+                self.budget.charge(model, expected, ok=True)
+                u.planned_calls += 1
+                u.planned_tokens += expected
+                meta.update(model=model, cached=False, planned=True, expected_tokens=expected)
+                return None, meta
             try:
                 text, usage = self._call_live(model, messages, max_out, json_mode=True)
             except LLMError as e:
@@ -271,23 +374,25 @@ class LLM:
                 meta["errors"].append(f"{model}: {e}")
                 if e.exhausted:
                     self.exhausted.add(model)
-                if i + 1 < len(models):
-                    self.usage.fallbacks[f"{model}->{models[i + 1]}"] = self.usage.fallbacks.get(
-                        f"{model}->{models[i + 1]}", 0) + 1
+                elif e.status == 400:
+                    self._record_failure(path, model, prompt_version, max_out, str(e))
+                if nxt:
+                    self.usage.fallbacks[f"{model}->{nxt}"] = self.usage.fallbacks.get(f"{model}->{nxt}", 0) + 1
                 continue
             u.live_calls += 1
             u.input_tokens += usage["prompt_tokens"]
             u.output_tokens += usage["completion_tokens"]
             parsed = parse_json_object(text) if usage["finish_reason"] != "length" else None
-            if parsed is None:   # truncated or invalid output is never cached
+            self.budget.charge(model, usage["prompt_tokens"] + usage["completion_tokens"], ok=parsed is not None)
+            if parsed is None:   # truncated or invalid output is never cached, and never retried on resume
                 u.failures += 1
-                meta["errors"].append(f"{model}: invalid JSON (finish_reason={usage['finish_reason']}, "
-                                      f"{len(text)} chars: {redact(text[:120])!r})")
-                if i + 1 < len(models):
-                    self.usage.fallbacks[f"{model}->{models[i + 1]}"] = self.usage.fallbacks.get(
-                        f"{model}->{models[i + 1]}", 0) + 1
+                reason = f"invalid JSON (finish_reason={usage['finish_reason']}, {len(text)} chars)"
+                meta["errors"].append(f"{model}: {reason}: {redact(text[:120])!r}")
+                self._record_failure(path, model, prompt_version, max_out, reason)
+                if nxt:
+                    self.usage.fallbacks[f"{model}->{nxt}"] = self.usage.fallbacks.get(f"{model}->{nxt}", 0) + 1
                 continue
-            self._cache_put(self._cache_path(model, prompt_version, facts), {
+            self._cache_put(path, {
                 "model": model, "prompt_version": prompt_version,
                 "facts_sha256": hashlib.sha256(canonical(facts).encode("utf-8")).hexdigest(),
                 "usage": {"prompt_tokens": usage["prompt_tokens"], "completion_tokens": usage["completion_tokens"]},
@@ -302,6 +407,8 @@ class LLM:
         path.parent.mkdir(parents=True, exist_ok=True)
         data = self.usage.to_json()
         data["llm_enabled"] = self.enabled
+        data["dry_run"] = self.dry_run
+        data["budgets"] = self.budget.to_json()
         if not self.enabled:
             data["disabled_reason"] = self.disabled_reason
         if extra:

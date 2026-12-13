@@ -84,8 +84,20 @@ Phase 4 notes (2026-12-13):
 - Projection for the full scored run: 222 flagged cases → 181 distinct calls; ~1,440 tokens per successful call plus ~1,600 per truncated 120b attempt → ~330K text tokens (gpt-oss-120b ~270K, gpt-oss-20b ~60K) vs the ~400K/day budget. Vision: ~2K tokens per ad on qwen's own quota.
 
 ## Phase 5 · Evaluator and reports
+- [x] Budget-aware run (branch `phase5-run-eval`): per-model daily token budgets in `config.LLM_BUDGETS` (120b 60K, 20b 160K, qwen 140K, from the console's remaining quota minus 10%), overridable with `--budget MODEL=TOKENS`. Done when: a call starts only if the model's remaining budget covers estimated input plus the output cap; spend is charged from real token counts to `cache/llm/ledger.jsonl`.
+- [x] gpt-oss output cap raised to 800 (`config.GPT_OSS_MAX_OUTPUT`); prompt v4 unchanged, so earlier cache entries are reused.
+- [x] Value order: deterministic pass for all cases first, then LLM cases by tier (tests with price/deadline → creative restriction → other tests → other creative). 120b takes cases in that order until its budget is spent; 20b serves the rest and catches 120b failures; templates when both are used up.
+- [x] Vision capped to the qwen budget, ads from creative-restriction and test cases first; captions memoized per run.
+- [x] Resumable: successes cached; deterministic failures (truncated/invalid JSON, HTTP 400) recorded in `cache/llm/failed/` and not repeated at the same or lower output cap; the ledger carries same-day spend across runs.
+- [x] `--dry-run`: plans calls without the API and writes `code/out/plan.json`. Done when: sample and the 20 cached scored cases plan 0 live calls.
 - [ ] `code/evaluation/checks.py`: checks 1–13 (contract, budget, eligibility, caps, as_of, metrics, secondary, optimality, evidence, comparisons, creative, trace, question rules). Done when: each check has a pass and a fail unit case.
 - [ ] `code/evaluation/main.py`: writes `evaluation/evaluation.md` (one verdict per scored case) and `evaluation/usage_report.md`. Done when: 500 verdict lines and usage totals from the final run.
 - [ ] `code/README.md`: setup, one-command reproduction, comparison usage, evaluator approach, nondeterminism. Done when: a clean checkout reproduces `output.csv` from the README.
-- [ ] Full scored run → root `output.csv`. Done when: contract check passes (header, 500 rows, case coverage, JSON).
+- [ ] Full scored run → root `output.csv` (user runs it: `python3 code/main.py`). Done when: contract check passes (header, 500 rows, case coverage, JSON).
 - [ ] Commit point 5.
+
+Phase 5 run-plan notes (2026-12-13):
+- Dry run, scored set, budgets 60K/160K/140K: 222 flagged cases. Vision: 69 ads need captions, 20 cached, 49 live (~91K qwen tokens expected). Text: 120b 34 live calls (~59K), 20b 106 live calls (~159K), 52 cache hits or in-run duplicates.
+- By tier: tests with price/deadline 20/20 LLM (all 120b); creative restriction 64/64 (27 on 120b, 37 on 20b); other tests 80/80; other creative 28/58, so 30 cases keep template wording.
+- Not modelled: 120b truncations at the 800 cap (each costs an extra 20b call). If they happen, more of the last tier gets templates. A rerun on a later day fills those from fresh quota and reuses every cached result.
+- `--no-llm` scored output is byte-identical to Phase 3; a cached `--sample` run is byte-identical to Phase 4 with 0 live calls; compare_sample and rule checks unchanged (37/37).

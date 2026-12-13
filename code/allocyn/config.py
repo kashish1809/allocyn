@@ -46,3 +46,15 @@ OBJECTIVE_UNITS = {
 
 # Rounding for reported metric values.
 METRIC_DP = 2
+
+# LLM run budgets (tokens per model per local calendar day; live calls only, cache hits are free).
+# Set from the remaining Groq free-tier quota on 2026-12-13 with a 10% margin. Override per run
+# with `main.py --budget MODEL=TOKENS`. Spend is recorded in cache/llm/ledger.jsonl, so a resumed
+# run on the same day counts what earlier runs already spent.
+LLM_BUDGETS = {
+    "openai/gpt-oss-120b": 60_000,
+    "openai/gpt-oss-20b": 160_000,
+    "qwen/qwen3.8-27b": 140_000,
+}
+# Output cap for gpt-oss models. Reasoning tokens count toward it; the prompt keeps visible text short.
+GPT_OSS_MAX_OUTPUT = 800

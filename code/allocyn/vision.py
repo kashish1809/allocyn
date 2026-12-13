@@ -58,8 +58,22 @@ def _small_image(img: Path) -> Path:
         return img
 
 
+# Typical caption length in the vision cache; used only to size dry-run prompts.
+_DRY_CAPTION = "placeholder " * 22
+
+
 def caption_ad(ds: Dataset, llm: LLM, ad_id: str) -> dict | None:
-    """{"kind", "items": [{"reference", "caption", "visible_text", "media"}]} or None when unavailable."""
+    """{"kind", "items": [{"reference", "caption", "visible_text", "media"}]} or None when unavailable.
+
+    Memoized per run on the LLM object, so a later lookup neither repeats a call nor re-counts usage.
+    """
+    key = ("caption", ad_id)
+    if key not in llm.memo:
+        llm.memo[key] = _caption_ad(ds, llm, ad_id)
+    return llm.memo[key]
+
+
+def _caption_ad(ds: Dataset, llm: LLM, ad_id: str) -> dict | None:
     ad = ds.ads[ad_id]
     frames: list[tuple[str, Path, str]] = []   # (reference label, file, media rel path)
     kind = "still images"
@@ -91,6 +105,8 @@ def caption_ad(ds: Dataset, llm: LLM, ad_id: str) -> dict | None:
         content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
     out, meta = llm.chat_json([MODEL_VISION], [{"role": "user", "content": content}], facts, PROMPT_VERSION,
                               max_out=120 * len(frames))
+    if llm.dry_run and out is None and meta.get("planned"):
+        out = {"images": [{"index": i + 1, "caption": _DRY_CAPTION, "visible_text": ""} for i in range(len(frames))]}
     if not out or not isinstance(out.get("images"), list):
         return None
     items = []

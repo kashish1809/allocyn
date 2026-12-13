@@ -10,6 +10,7 @@ import json
 import re
 from pathlib import Path
 
+from . import config
 from . import llm as L
 from . import vision
 from . import templates as T
@@ -18,7 +19,7 @@ from .creative import copy_lines
 PROMPT_VERSION = "creative-test-v4"
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 MAX_INPUT_TOKENS = 1800
-MAX_OUTPUT_TOKENS = 450
+MAX_OUTPUT_TOKENS = config.GPT_OSS_MAX_OUTPUT   # reasoning tokens count toward it
 
 _NUM = re.compile(r"(?<![A-Za-z_])\d+(?:[.,]\d+)?")
 _WINDOW = re.compile(r"\d{2}:\d{2}(?:\.\d{1,3})?\s*[–-]\s*\d{2}:\d{2}(?:\.\d{1,3})?")
@@ -215,12 +216,32 @@ def needs_llm(result: dict) -> bool:
     return needs_creative(pr) or wants_test(pr)
 
 
-def enrich(ds, req, result: dict, llm: L.LLM, base_ad: str | None) -> dict:
+PRIORITY_LABELS = {0: "test with price or deadline", 1: "creative restriction", 2: "other test", 3: "other creative"}
+
+
+def priority(ds, req, result: dict) -> int:
+    """Value tier of an LLM-flagged case (lower runs first and gets the stronger model while it lasts)."""
+    pr = result["_rules"]
+    proposed = [c for c in result["comparisons_json"] if c["status"] == "proposed"]
+    if any("estimated_cost_usd" in c or "fits_deadline" in c for c in proposed) or \
+            (proposed and any(pr.has(t) for t in ("test_price", "test_date", "test_slot"))):
+        return 0
+    if any(pr.has(t) for t in ("creative_requirement", "creative_condition")) or \
+            _restriction_text(ds, req, result["_base_ad"]):
+        return 1
+    if proposed:
+        return 2
+    return 3
+
+
+def enrich(ds, req, result: dict, llm: L.LLM, base_ad: str | None,
+           models: list[str] | None = None) -> dict:
     """Mutate `result` in place with validated LLM wording; return a trace record."""
     record: dict = {"called": False}
     if not needs_llm(result):
         record["skipped"] = "no creative or test need"
         return record
+    models = models or [L.MODEL_MAIN, L.MODEL_FALLBACK]
     captions = vision.caption_ad(ds, llm, base_ad) if base_ad else None
     record["vision"] = None if not captions else {"model": captions["model"], "cached": captions["cached"],
                                                  "items": captions["items"]}
@@ -237,7 +258,7 @@ def enrich(ds, req, result: dict, llm: L.LLM, base_ad: str | None) -> dict:
     record.update(called=True, est_input_tokens=est)
     key_facts = {"facts": facts, "question": normalize_question(req["question"]),
                  "restriction": _restriction_text(ds, req, base_ad)}
-    out, meta = llm.chat_json([L.MODEL_MAIN, L.MODEL_FALLBACK], messages, key_facts, PROMPT_VERSION,
+    out, meta = llm.chat_json(models, messages, key_facts, PROMPT_VERSION,
                               max_out=MAX_OUTPUT_TOKENS)
     record["meta"] = meta
     if out is None:
