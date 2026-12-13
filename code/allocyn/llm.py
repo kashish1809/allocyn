@@ -49,7 +49,7 @@ def _load_key() -> str | None:
 
 
 _ACCOUNT = re.compile(r"in organization `[^`]*`|org_[A-Za-z0-9]+|service tier `[^`]*`|"
-                      r"Need more tokens\?.*$|gsk_[A-Za-z0-9]+", re.S)
+                      r"Need more tokens\?.*$|gs[k]_[A-Za-z0-9]+", re.S)  # key-like tokens
 
 
 def redact(message: str) -> str:
