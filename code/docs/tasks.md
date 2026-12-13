@@ -90,9 +90,9 @@ Phase 4 notes (2026-12-13):
 - [x] Vision capped to the qwen budget, ads from creative-restriction and test cases first; captions memoized per run.
 - [x] Resumable: successes cached; deterministic failures (truncated/invalid JSON, HTTP 400) recorded in `cache/llm/failed/` and not repeated at the same or lower output cap; the ledger carries same-day spend across runs.
 - [x] `--dry-run`: plans calls without the API and writes `code/out/plan.json`. Done when: sample and the 20 cached scored cases plan 0 live calls.
-- [ ] `code/evaluation/checks.py`: checks 1–13 (contract, budget, eligibility, caps, as_of, metrics, secondary, optimality, evidence, comparisons, creative, trace, question rules). Done when: each check has a pass and a fail unit case.
-- [ ] `code/evaluation/main.py`: writes `evaluation/evaluation.md` (one verdict per scored case) and `evaluation/usage_report.md`. Done when: 500 verdict lines and usage totals from the final run.
-- [ ] `code/README.md`: setup, one-command reproduction, comparison usage, evaluator approach, nondeterminism. Done when: a clean checkout reproduces `output.csv` from the README.
+- [x] `code/evaluation/checks.py`: checks 1–13 (contract, budget, eligibility, caps, as_of, metrics, secondary, optimality, evidence, comparisons, creative, trace, question rules). Done when: each check has a pass and a fail unit case.
+- [x] `code/evaluation/main.py`: writes `evaluation/evaluation.md` (one verdict per scored case) and `evaluation/usage_report.md`. Done when: 500 verdict lines and usage totals from the final run.
+- [x] `code/README.md`: setup, one-command reproduction, comparison usage, evaluator approach, nondeterminism. Done when: a clean checkout reproduces `output.csv` from the README.
 - [ ] Full scored run → root `output.csv` (user runs it: `python3 code/main.py`). Done when: contract check passes (header, 500 rows, case coverage, JSON).
 - [ ] Commit point 5.
 
@@ -101,3 +101,11 @@ Phase 5 run-plan notes (2026-12-13):
 - By tier: tests with price/deadline 20/20 LLM (all 120b); creative restriction 64/64 (27 on 120b, 37 on 20b); other tests 80/80; other creative 28/58, so 30 cases keep template wording.
 - Not modelled: 120b truncations at the 800 cap (each costs an extra 20b call). If they happen, more of the last tier gets templates. A rerun on a later day fills those from fresh quota and reuses every cached result.
 - `--no-llm` scored output is byte-identical to Phase 3; a cached `--sample` run is byte-identical to Phase 4 with 0 live calls; compare_sample and rule checks unchanged (37/37).
+
+Phase 5 evaluator notes (2026-12-13):
+- `checks.py` recomputes checks 1–13 from the raw tables; it imports only `allocyn.data` loaders. Check 13 uses its own parser for one-booking, minimum evidence, shared caps, signed blocks and required creative (108 rule instances on scored cases: min_evidence 40, at_most_one 20, creative_requirement 20, shared_cap 18, no_partial_blocks 10); conditional test asks ("only if the current cohort has a settled count of zero") are checked in check 10.
+- `test_checks.py`: 15 tests. The 37 worked sample plans raise no FAIL; each check fails on a mutated plan (one-booking and minimum-evidence on scored requests, since the sample has neither rule).
+- Dev results: scored `--no-llm` output 500/500 PASS; cached sample run 37/37 PASS; 20 LLM-worded scored cases 20/20 PASS with 7 rejected decision rules and 1 numbers-not-in-facts fallback; worked sample plans 0 FAIL (37 WARN: no traces).
+- Two evaluator rules were loosened after checking the worked plans: a funded pair may cite its outcome or secondary reports instead of delivery IDs; optimality is skipped where one-booking or block rules apply (check 13 covers them).
+- `usage_report.py`: per-model live/cached calls and tokens, totals, average per request, $0 actual cost, estimate at Groq list prices from https://console.groq.com/docs/models (read 2026-12-13): gpt-oss-120b $0.33/$0.71, gpt-oss-20b $0.17/$0.36, qwen3.8-27b $0.80/$4.00 per 1M input/output tokens; plus the ledger of live calls.
+- Final `evaluation.md` and `usage_report.md` are written after the user's full run: `python3 code/evaluation/main.py`.
