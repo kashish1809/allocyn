@@ -6,6 +6,13 @@ creative edit or an A/B test where the evidence calls for one. It writes one `ou
 request, a trace per case, and a token usage file. A separate evaluator reviews every decision
 against the raw data.
 
+## Hackathon
+
+Allocyn was built for **HackerRank Orchestrate, December 2026**, whose challenge was "Are the
+Campaigns Working?": build an agent that tells a marketing agency where to spend its clients'
+remaining campaign budgets. It finished at **rank #501, in the top 12%** of the
+[leaderboard](https://www.hackerrank.com/contests/hackerrank-orchestrate-december26/challenges/are-the-campaigns-working/leaderboard).
+
 ## Setup
 
 - Layout: this folder is `code/` in the challenge checkout, beside `dataset/`. Extracted from
