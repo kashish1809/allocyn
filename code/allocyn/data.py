@@ -1,4 +1,4 @@
-"""Read-only loaders for the kickoff dataset, indexed for per-case retrieval."""
+"""Read-only loaders for the dataset, indexed for per-case retrieval."""
 from __future__ import annotations
 
 import csv

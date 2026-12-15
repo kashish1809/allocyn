@@ -1,6 +1,4 @@
 .env
-log.txt
-agent-trace/
 *.zip
 /output.csv
 cache/
@@ -8,4 +6,3 @@ __pycache__/
 .venv/
 code/out/
 code/traces/
-submission-stage/

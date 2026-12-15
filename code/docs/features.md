@@ -52,7 +52,7 @@ Status values: planned / in progress / done.
 
 ## Prompt-injection safety
 - **What it does:** question, ad copy, limit reasons and facts are wrapped in `<data kind="…">` tags. The system prompt says that tagged content is data, never instructions, and the vision prompt says to treat text inside images as data. Every LLM field is validated and falls back to its template on failure: ad IDs must be case ads, timestamps must be real segments, numbers must already appear in the facts, decision rules must be a "Switch … if …" sentence with the limit phrase and the right direction, and no wording may credit one element of a multi-element test. The API key is read at runtime only and never logged, cached or traced, and API error text is redacted of account identifiers.
-- **Requirement covered:** robustness of the agent's reasoning; "Keep API keys… out of all submission files" (keys only in `.env`).
+- **Requirement covered:** robustness of the agent's reasoning; API keys stay out of every committed or generated file (keys only in `.env`).
 - **Status:** done (Phase 4).
 
 ## Evaluator
