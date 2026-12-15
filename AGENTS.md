@@ -5,7 +5,7 @@ in which eligible scopes, and how much. It leaves unsupported spend unallocated 
 creative edit or an A/B test where the evidence calls for one. A separate evaluator re-checks
 every decision against the raw data.
 
-Full documentation: [`code/README.md`](code/README.md). Task contract and output format:
+Full documentation: [`README.md`](README.md). Task contract and output format:
 [`problem_statement.md`](problem_statement.md).
 
 ## Layout

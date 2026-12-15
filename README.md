@@ -15,14 +15,13 @@ remaining campaign budgets. It finished at **rank #501, in the top 12%** of the
 
 ## Setup
 
-- Layout: this folder is `code/` in the challenge checkout, beside `dataset/`. Extracted from
-  `code.zip`, unpack it into `code/` at the repository root. Paths resolve from there:
-  `dataset/` for inputs, `output.csv` at the root, and `cache/` for LLM replies.
+- Layout: run every command from the repository root. Inputs are read from `dataset/`,
+  `output.csv` is written at the root, and LLM replies are cached in `cache/`.
 - Python 3.11 or newer. The code uses the standard library only (`requirements.txt` lists no packages).
 - `ffmpeg` on the PATH (optional). It cuts video keyframes for the vision captions; without it,
   video ads get no captions and the wording uses the ad copy and segment data only.
 - A Groq API key (optional). Copy `code/.env.example` to `.env` at the repository root and set
-  `GROQ_API_KEY`. The key is read only at runtime by `allocyn/llm.py`. It is never logged and never
+  `GROQ_API_KEY`. The key is read only at runtime by `code/allocyn/llm.py`. It is never logged and never
   written to traces, the cache or reports. Without a key, the run uses template wording.
 
 ## Reproduce `output.csv`
@@ -54,7 +53,7 @@ This writes `code/evaluation/evaluation.md` (one verdict per scored case) and
 
 ## How a case is decided
 
-All numbers are computed in Python from the dataset (`allocyn/`). The LLM never supplies them.
+All numbers are computed in Python from the dataset (`code/allocyn/`). The LLM never supplies them.
 
 1. **Retrieve** (`data.py`, `trace.py`): the request, its scopes, deliveries, outcome and secondary
    reports, ad limits, A/B tests and video segments. Records published after `as_of` are excluded,
@@ -69,7 +68,7 @@ All numbers are computed in Python from the dataset (`allocyn/`). The LLM never 
    request's own secondary metric and whether it meets the limit.
 5. **Question rules** (`request_parse.py`): 47 rule types parsed from the question. Examples:
    minimum evidence, one booking only, shared caps, signed blocks, required creative, test prices
-   and dates. `docs/question_rules.md` lists them all.
+   and dates. `code/docs/question_rules.md` lists them all.
 6. **Allocate** (`allocate.py`): fund the best qualifying pairs by the objective within every cap,
    and leave the rest unallocated.
 
@@ -96,7 +95,7 @@ All numbers are computed in Python from the dataset (`allocyn/`). The LLM never 
 ## How the evaluator reviews decisions
 
 `code/evaluation/` re-derives every check from the raw dataset tables. It shares only the read-only
-loaders in `allocyn/data.py` with the agent, so a bug in the agent's metric or rule code cannot
+loaders in `code/allocyn/data.py` with the agent, so a bug in the agent's metric or rule code cannot
 hide itself. The checks:
 
 | # | Check | What it re-derives |
@@ -185,6 +184,7 @@ the details):
 ## Layout
 
 ```
+dataset/                  input data (read-only)
 code/
   main.py                 entry point
   allocyn/                agent: data, as_of, limits, metrics, rules, allocation, comparisons,
